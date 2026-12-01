@@ -1,0 +1,44 @@
+# Runs the whole app:  docker compose up --build
+# Then open http://localhost:3000
+services:
+  # 1) Database
+  mongo:
+    image: mongo:7
+    container_name: resume-mongo
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db          # keeps your data when containers stop
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # 2) Backend API (Express)
+  backend:
+    build: ./backend
+    container_name: resume-backend
+    restart: unless-stopped
+    environment:
+      PORT: 5000
+      NODE_ENV: production
+      MONGO_URI: mongodb://mongo:27017/resume_builder
+      JWT_SECRET: ${JWT_SECRET:-please_change_this_to_a_long_random_secret}
+      JWT_EXPIRES_IN: 7d
+      CLIENT_URL: http://localhost:3000
+    depends_on:
+      mongo:
+        condition: service_healthy   # wait until the database is ready
+
+  # 3) Frontend (React built + served by Nginx)
+  frontend:
+    build: ./frontend
+    container_name: resume-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"                    # your browser -> http://localhost:3000
+    depends_on:
+      - backend
+
+volumes:
+  mongo_data:
